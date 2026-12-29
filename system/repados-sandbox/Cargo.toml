@@ -1,0 +1,30 @@
+[package]
+name = "repados-sandbox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+repados-security = { path = "../repados-security" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "=0.2.186"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[dev-dependencies]
+repados-memory = { path = "../repados-memory" }
+repados-budgeted-surface = { path = "../repados-budgeted-surface" }
+
+repados-surface-linux = { path = "../repados-surface-linux" }
+repados-app-manager = { path = "../repados-app-manager", features = ["guest-diagnostics"] }
+repados-compositor = { path = "../repados-compositor" }
+
+[features]
+guest-diagnostics = []
+
+[[example]]
+name = "graphics_resource_supervisor"
+required-features = ["guest-diagnostics"]

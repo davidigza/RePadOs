@@ -1,0 +1,13 @@
+diff --git a/flake.nix b/flake.nix
+index 867fc6d..41d79c3 100644
+--- a/flake.nix
++++ b/flake.nix
+@@ -1837,7 +1837,7 @@
+         } ''
+           mkdir -p "$out"
+           cp ${inputs.hoolockDocs}/binaries/Pongo.bin "$out/Pongo.bin"
+-          cp ${inputs.hoolockM1n1}/m1n1.bin "$out/m1n1.bin"
++          cp ${darwinM1n1}/m1n1.bin "$out/m1n1.bin"
+           gzip -n -c ${hoolockKernel}/Image > "$out/Image.gz"
+ 
+           # Verified 2026-09-07 (research/t7001-usb-next.md): this kernel's

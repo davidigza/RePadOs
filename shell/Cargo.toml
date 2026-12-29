@@ -1,0 +1,7 @@
+[workspace]
+members = ["repados-ui","repados-renderer"]
+resolver = "3"
+
+[profile.release]
+strip = true
+lto = "thin"

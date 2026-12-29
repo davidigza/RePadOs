@@ -1,0 +1,1 @@
+/Users/davidigza/Documents/RePadOS/apps/repados-system/target/aarch64-unknown-linux-musl/release/repados-system: /Users/davidigza/Documents/RePadOS/apps/repados-system/src/main.rs /Users/davidigza/Documents/RePadOS/system/repados-protocol/src/lib.rs /Users/davidigza/Documents/RePadOS/system/repados-surface/src/lib.rs

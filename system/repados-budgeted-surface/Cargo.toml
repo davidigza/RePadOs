@@ -1,0 +1,19 @@
+[package]
+name = "repados-budgeted-surface"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+repados-memory = { path = "../repados-memory" }
+repados-surface = { path = "../repados-surface" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+repados-surface-linux = { path = "../repados-surface-linux" }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc = "=0.2.186"

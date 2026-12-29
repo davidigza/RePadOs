@@ -1,0 +1,10 @@
+[package]
+name = "repados-z2fw"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+orchard-formats = { path = "../../build/private-j81/orchard-tools/crates/formats" }

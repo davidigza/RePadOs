@@ -1,0 +1,6 @@
+.DS_Store
+/build/
+/logs/
+/firmware/
+/tools/repados-z2fw/target/
+__pycache__/

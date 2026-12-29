@@ -1,0 +1,31 @@
+[package]
+name = "repados-system"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+repados-renderer = { path = "../../shell/repados-renderer" }
+repados-surface = { path = "../../system/repados-surface" }
+repados-protocol = { path = "../../system/repados-protocol" }
+
+[dev-dependencies]
+repados-ui = { path = "../../shell/repados-ui" }
+repados-power = { path = "../../system/repados-power" }
+repados-compositor = { path = "../../system/repados-compositor" }
+repados-app-manager = { path = "../../system/repados-app-manager" }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+
+[features]
+sandbox-diagnostic = [
+    "dep:repados-sandbox",
+    "dep:repados-security",
+]
+
+[target.'cfg(all(target_os = "linux", target_arch = "aarch64"))'.dependencies]
+repados-sandbox = { path = "../../system/repados-sandbox", optional = true }
+repados-security = { path = "../../system/repados-security", optional = true }

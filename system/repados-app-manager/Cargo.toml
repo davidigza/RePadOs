@@ -1,0 +1,16 @@
+[package]
+name = "repados-app-manager"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+repados-protocol = { path = "../repados-protocol" }
+repados-security = { path = "../repados-security" }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[features]
+guest-diagnostics = []

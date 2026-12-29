@@ -1,0 +1,7 @@
+# Phase 39B • Linux ARM64 runtime
+
+Run sh scripts/phase39b.sh from the repository root. The archived run in logs/phase39b-arm64-runtime.txt used QEMU 11.1.2 HVF, Linux 6.18.71, three virtual CPUs, 2048 MiB configured, 1986848 KiB reported, 4 KiB pages and a RAM-only initramfs. No disks, USB, network, host shares or physical device. The guest PMU probe failed. CPU measurements use wait4. The original 39B snapshot passed 132 Rust tests. Python packaging and supervisor harnesses require host resources. Later crates use separate 39D guests.
+
+All four musl binaries matched Alpha r1. The registry CLI, controlled System process, read-only fixture watch and memory display ran. The first run failed remounting a stale working-directory reference. Using the absolute bind target fixed EINVAL. Three samples showed Revalidating then Observing with null authorization. A 1536 by 2048 PNG, pixel comparisons, memfd seals and producer-consumer acknowledgment passed. The fixture's sleep, true and false commands are guest init helpers.
+
+Across 24 System launches the median ready time was 4234 us, draw plus transport 3880 us and stop acknowledgment 38 us. System CPU totaled 311517 us, peak RSS 13640 KiB. Memory-display motion used 69101 CPU us over 1067221 wall us with median combined frame update 0.258 ms. Parent descriptors stayed at three and no children remained. This measures a short virtualized workload on the M4. It does not measure A8X performance or approve production launch.

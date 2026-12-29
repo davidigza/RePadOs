@@ -1,0 +1,12 @@
+[submodule "upstream/ipad-nixos"]
+	path = upstream/ipad-nixos
+	url = https://github.com/mattonik/ipad-nixos.git
+[submodule "upstream/hoolock-docs"]
+	path = upstream/hoolock-docs
+	url = https://github.com/HoolockLinux/docs.git
+[submodule "upstream/orchard"]
+	path = upstream/orchard
+	url = https://github.com/OrchardLinux/orchard.git
+[submodule "upstream/pongoOS"]
+	path = upstream/pongoOS
+	url = https://github.com/checkra1n/PongoOS.git

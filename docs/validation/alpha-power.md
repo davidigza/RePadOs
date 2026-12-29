@@ -1,0 +1,9 @@
+# Read-only power validation
+
+The local ipad-nixos flake builds repados-d2207-readonly from patch 0010. Its property reads use regmap_read and the driver omits a setter. Patch 0017 and later experimental policy work are excluded. The candidate verifies the existing module digest and keeps the inherited charging-policy failure guard. The supervisor uses dry-run watch only.
+
+The local research note upstream/ipad-nixos/research/2026-10-11-d2207-linux-vs-ios-charging.md distinguishes a USB input limit from a battery current setting and a configured charge ceiling. In logs/phase37h4-r2-session.txt the BQ27545 reported discharge at −672 mA, 75%, 24.2 °C and later −611 mA, 74%, 25.8 °C. The D2207 reported 100 mA input limit and 3150 mA ceiling. Negative current in these samples denotes discharge. Neither a ceiling nor configured USB establishes negotiated source capacity or permission to charge.
+
+scripts/alpha_power_check.py exercised the watch process using the older Phase 33 fixture. Three samples over four seconds moved from Revalidating to Observing with −576 mA, 90%, 25.1 °C and null authorization. Fixture contents and modification times matched afterward. The in-memory history evicts past 60 observations. The recent accessor rejects future timestamps and ages above three seconds. The GUI preview labels archived values. Missing data remains unavailable. Service restarts lose history by design.
+
+A future separately approved observation should correlate source identity and USB state changes with timestamped gauge current, temperature, limits, missing values and sample gaps. Stop on heat, unexpected writes, instability or disconnection. Confirm ordinary iPadOS charging separately with the owner. Any charging intervention requires independent expert review of the power path, thermal limits, source negotiation and failure behavior. No such intervention forms part of Alpha.

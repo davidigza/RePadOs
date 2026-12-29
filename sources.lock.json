@@ -1,0 +1,52 @@
+{
+  "revisions": {
+    "ipad-nixos": "e34f8b6bfdbc302f010a7f41d10e7e77535613ef",
+    "hoolock-docs": "95917bb97ae3a956ec2c81ebf7fcfa7d9afd1017",
+    "orchard": "505f4f45dc71fb594dd62b1cb8287e405de40708",
+    "pongoOS": "4c9b7541629234147fcc778f0ce4162482aaccef"
+  },
+  "modules_sha256": "ac87e8d519ff944cef42c8f232d9005a2854ad37c0317fe3d9458e1beda7c8a3",
+  "flake_lock_sha256": "506a61f9b0e573f1b87caa4406c500bdfd2b60e3925193e8ede86b5ca247f31d",
+  "inputs": {
+    "hoolockDocs": {
+      "lastModified": 1788509897,
+      "narHash": "sha256-umCqL2nBaiWKZx5XBsUEGI4CxYk8qx2rYo+DGsXINNk=",
+      "owner": "HoolockLinux",
+      "repo": "docs",
+      "rev": "23ebe1fbc375599221553a7e1815e5de182a6b42",
+      "type": "github"
+    },
+    "hoolockLinux": {
+      "lastModified": 1788414569,
+      "narHash": "sha256-6DxPpBXrGemOQV98lw0VZCpkAliLiixVvDl1exGaEO8=",
+      "owner": "HoolockLinux",
+      "repo": "linux",
+      "rev": "6831bc701a6ce059e71e5aaa9488c9195bea6927",
+      "type": "github"
+    },
+    "hoolockM1n1": {
+      "lastModified": 1788163478,
+      "narHash": "sha256-pefl+2RIuEihhzHyb1xfhTAkfByr1JjKpuVPrgsy+x4=",
+      "type": "tarball",
+      "url": "https://nightly.link/hoolocklinux/m1n1/actions/runs/33380676898/m1n1.zip"
+    },
+    "linuxAppleResources": {
+      "lastModified": 1664973772,
+      "narHash": "sha256-Q+pk7wftKAKuprmP+Z7URxBv7mBGD9MigK08eVWRQ6w=",
+      "owner": "SoMainline",
+      "repo": "linux-apple-resources",
+      "rev": "30780ec0fecdab849bb812e1dde52b87e614f45b",
+      "type": "github"
+    },
+    "nixpkgs": {
+      "lastModified": 1771848320,
+      "narHash": "sha256-0MAd+0mun3K/Ns8JATeHT1sX28faLII5hVLq0L3BdZU=",
+      "owner": "NixOS",
+      "repo": "nixpkgs",
+      "rev": "2fc6539b481e1d2569f25f8799236694180c0993",
+      "type": "github"
+    }
+  },
+  "pinned_pongo_sha256": "1e5543fd8e6dbd84c334b87d71aa473f4d347c2ba8a5e863b6e10f18461c7575",
+  "checkout_pongo_sha256": "1e5543fd8e6dbd84c334b87d71aa473f4d347c2ba8a5e863b6e10f18461c7575"
+}
