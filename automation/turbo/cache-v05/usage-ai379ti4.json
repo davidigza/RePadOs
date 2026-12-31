@@ -1,0 +1,1 @@
+{"model": "qwen3.5:9b", "input_tokens": 1960, "output_tokens": 478, "seconds": 30.48, "done_reason": "stop"}

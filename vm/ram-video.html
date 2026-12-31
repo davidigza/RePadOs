@@ -1,0 +1,29 @@
+<!doctype html><title>RAM-C3</title>
+<style>body{margin:0;background:black}video{width:100vw;height:100vh}</style>
+<video src="file:///mnt/media/HEIGHT.mp4" autoplay loop></video>
+<script>
+const v=document.querySelector("video");
+let start, previous=0, loops=0, frames=0, maxGap=0, last, waits=0, waiting=0, pausedAt;
+v.onwaiting=()=>{if(start && !pausedAt){waits++; pausedAt=performance.now()}};
+v.onplaying=()=>{if(pausedAt){waiting+=performance.now()-pausedAt; pausedAt=0}};
+v.onerror=()=>document.title="FAILED "+v.error.code;
+function frame(now,m) {
+  start ??= now;
+  if (last) maxGap=Math.max(maxGap,now-last);
+  last=now;
+  if(previous>m.mediaTime+1) loops++;
+  previous=m.mediaTime;
+  frames++;
+  const position=previous+loops*v.duration;
+  const done=position>=SECONDS;
+  if(done || frames%90===0){
+    const q=v.getVideoPlaybackQuality();
+    document.title=[done?"DONE":"VIDEO",v.videoHeight,position.toFixed(3),
+      ((now-start)/1000).toFixed(3),frames,q.totalVideoFrames,q.droppedVideoFrames,
+      v.webkitDecodedFrameCount,v.webkitAudioDecodedByteCount,waits,Math.round(waiting),
+      Math.round(maxGap)].join(" ");
+  }
+  if(done) v.pause(); else v.requestVideoFrameCallback(frame);
+}
+v.requestVideoFrameCallback(frame);
+</script>

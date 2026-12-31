@@ -13,13 +13,35 @@ use std::time::Duration;
 
 const ROOT: &str = "/sys/fs/cgroup";
 
-fn read(path: impl AsRef<Path>) -> io::Result<String> {
-    let mut text = String::new();
-    File::open(path)?.take(65537).read_to_string(&mut text)?;
-    if text.len() > 65536 {
-        return Err(io::ErrorKind::InvalidData.into());
+const MAX_READ_BYTES: usize = 65536;
+
+fn read_bounded(mut reader: impl Read) -> io::Result<String> {
+    let mut buffer = [0_u8; MAX_READ_BYTES + 1];
+    let mut used = 0;
+
+    loop {
+        match reader.read(&mut buffer[used..]) {
+            Ok(0) => break,
+            Ok(count) => {
+                used += count;
+                if used > MAX_READ_BYTES {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                continue;
+            }
+            Err(error) => return Err(error),
+        }
     }
-    Ok(text)
+
+    let text = std::str::from_utf8(&buffer[..used]).map_err(|_| io::ErrorKind::InvalidData)?;
+
+    Ok(text.to_owned())
+}
+
+fn read(path: impl AsRef<Path>) -> io::Result<String> {
+    read_bounded(File::open(path)?)
 }
 fn number(s: &str) -> io::Result<u64> {
     s.trim()
@@ -290,5 +312,85 @@ impl Drop for Group {
                 eprintln!("critical: group cleanup {:?}: {e}", self.slot);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod bounded_read_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn bounded_read_empty() {
+        assert_eq!(read_bounded(Cursor::new(b"")).unwrap(), "");
+    }
+
+    #[test]
+    fn bounded_read_valid_text() {
+        assert_eq!(read_bounded(Cursor::new(b"oom 0\n")).unwrap(), "oom 0\n");
+    }
+
+    #[test]
+    fn bounded_read_exact_limit() {
+        let data = vec![b'a'; MAX_READ_BYTES];
+        assert_eq!(
+            read_bounded(Cursor::new(data)).unwrap().len(),
+            MAX_READ_BYTES
+        );
+    }
+
+    #[test]
+    fn bounded_read_rejects_oversize() {
+        let data = vec![b'a'; MAX_READ_BYTES + 1];
+        assert_eq!(
+            read_bounded(Cursor::new(data)).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn bounded_read_rejects_invalid_utf8() {
+        assert_eq!(
+            read_bounded(Cursor::new([0xff_u8])).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn bounded_read_propagates_io_failure() {
+        struct Broken;
+
+        impl Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        }
+
+        assert_eq!(
+            read_bounded(Broken).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn bounded_read_retries_interruption() {
+        struct Interrupted(bool);
+
+        impl Read for Interrupted {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                if !self.0 {
+                    self.0 = true;
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+
+                if self.0 && !buffer.is_empty() {
+                    return Ok(0);
+                }
+
+                Ok(0)
+            }
+        }
+
+        assert_eq!(read_bounded(Interrupted(false)).unwrap(), "");
     }
 }

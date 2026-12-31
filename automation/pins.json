@@ -1,0 +1,18 @@
+{
+  "/nix/store/blc56zblk24grddhh8ii55zap1arcl8x-qemu-host-cpu-only-11.1.2/bin/qemu-system-aarch64": "9c35ed8aa2652bd677ef25d2bcde1d33700a1a37270119315cf4e8cb310421e8",
+  "/nix/store/qyrv87v9723l3vxirm4ibzp9x274zicd-linux-6.18.71/Image": "38361de13b6a1226f0967749db604ffbe6f31fef46744732c48a126c103e1743",
+  "/Volumes/Models/RePadOS/artifacts/repados-integrated-v015-r2/m1n1-linux.bin": "45818db81117c8382fa96f2f859af4516135da2dd658c4c17b14b7be98932e34",
+  "/Volumes/Models/RePadOS/artifacts/repados-integrated-v015/m1n1-linux.bin": "890ea31cad2ab89c58744b6c764e7a785ca39ac7801375df44156cfdb951ac8c",
+  "/Volumes/Models/RePadOS/artifacts/repados-power-observe-v1/m1n1-linux.bin": "cc8ae100a655756b5d80181d107918e515f81f84d4d672236c82d6568a100f30",
+  "upstream/ipad-nixos/artifacts/live/private/repados-touch-isolated-20261227-194301/m1n1-linux.bin": "1a78c2033667378a20871c4235994e30b32f2ec0b4554f25c87e66224aa606a0",
+  "upstream/ipad-nixos/artifacts/live/private/repados-power-readonly-20261228-094712/m1n1-linux.bin": "0ee971f78f573d27ae00a52689550ca674eb0d4aba308db1b3f78d14f3e0f44b",
+  "build/repados-v020-alpha-r1/manifest.json": "a0cf34be0f4a0457dc335eef1facff30b84e8024fc2d459a3c384d32f6bfe6b7",
+  "build/repados-v020-alpha-r1/m1n1-linux.bin": "245ae61f7afa828f1672fa6edecb40a4e4486042936692cc59dd679af1ba1a84",
+  "apps/repados-system/target/aarch64-unknown-linux-musl/release/repados-system": "e0c2fa61b8dbf018e98ffddfc8ce5585b480e063c8cea1e9ec00242e43afdf70",
+  "scripts/phase39d/init_oom_isolation.c": "93b7ea9333cf48cfcf43970ff1afcceb63469071d561310d5d7d0eedc6813fe8",
+  "build/phase39d-oom-isolation-r1/init.c": "ccb7c1ff436a061953bcc8f4dde7802eb472ee52a046d969bf5bae46418f5597",
+  "build/phase39d-oom-isolation/init": "3228f43c2060534458288dca58b16a3e3d45abb7160ac56728861e3534a25c9e",
+  "build/phase39d-oom-isolation/initramfs.cpio.gz": "0f877d9fd21ddf0a322755f6824d48c9cff1fa1cf9cc27f3fae2a48eb440af92",
+  "build/phase39d-oom-isolation-r1/init": "4113c46754309c59b758308771cea1674eca8109f84561c156811a2e388232a7",
+  "build/phase39d-oom-isolation-r1/initramfs.cpio.gz": "12cc915cbc4868e9567554e3a7072bc63ac010d133d712459dc8715811267dbd"
+}

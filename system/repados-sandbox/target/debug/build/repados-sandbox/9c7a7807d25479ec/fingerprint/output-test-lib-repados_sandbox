@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["repados_app_manager","repados_budgeted_surface","repados_compositor","repados_memory","repados_surface_linux"]}

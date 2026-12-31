@@ -23,7 +23,7 @@ repados-app-manager = { path = "../repados-app-manager", features = ["guest-diag
 repados-compositor = { path = "../repados-compositor" }
 
 [features]
-guest-diagnostics = []
+guest-diagnostics = ["repados-security/guest-diagnostics"]
 
 [[example]]
 name = "graphics_resource_supervisor"

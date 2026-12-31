@@ -95,7 +95,7 @@ fn receive_packet(socket: BorrowedFd<'_>, expected: Option<PeerIdentity>) -> io:
 
     // Acquire ownership before rejecting the packet.
     // Every received descriptor must be released on error.
-    let mut descriptors: Vec<OwnedFd> = Vec::new();
+    let mut descriptor: Option<OwnedFd> = None;
 
     let mut valid = true;
     let mut headers = 0usize;
@@ -141,7 +141,17 @@ fn receive_packet(socket: BorrowedFd<'_>, expected: Option<PeerIdentity>) -> io:
                     if fd < 0 {
                         valid = false;
                     } else {
-                        descriptors.push(OwnedFd::from_raw_fd(fd));
+                        let owned = OwnedFd::from_raw_fd(fd);
+
+                        if descriptor.is_some() {
+                            // Reject additional descriptors but keep
+                            // consuming ancillary data so every
+                            // received descriptor is closed.
+                            valid = false;
+                            drop(owned);
+                        } else {
+                            descriptor = Some(owned);
+                        }
                     }
                 }
             } else if (*header).cmsg_level == libc::SOL_SOCKET
@@ -180,7 +190,7 @@ fn receive_packet(socket: BorrowedFd<'_>, expected: Option<PeerIdentity>) -> io:
         || received != 1
         || tag != SURFACE_TAG
         || headers != if expected.is_some() { 2 } else { 1 }
-        || descriptors.len() != 1
+        || descriptor.is_none()
         || message.msg_flags & (libc::MSG_TRUNC | libc::MSG_CTRUNC) != 0
     {
         return Err(io::ErrorKind::InvalidData.into());
@@ -190,9 +200,7 @@ fn receive_packet(socket: BorrowedFd<'_>, expected: Option<PeerIdentity>) -> io:
         return Err(io::ErrorKind::PermissionDenied.into());
     }
 
-    descriptors
-        .pop()
-        .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    descriptor.ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
 pub fn receive_surface(socket: BorrowedFd<'_>, layout: SurfaceLayout) -> io::Result<SealedSurface> {

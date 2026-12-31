@@ -2,6 +2,19 @@ use crate::{Home, Status, art, input::Action};
 use repados_renderer::*;
 use std::io;
 
+fn playback_name(name: &str) -> bool {
+    let Some((card, device)) = name
+        .strip_prefix("pcmC")
+        .and_then(|n| n.strip_suffix('p'))
+        .and_then(|n| n.split_once('D'))
+    else {
+        return false;
+    };
+    [card, device]
+        .iter()
+        .all(|n| !n.is_empty() && n.bytes().all(|ch| ch.is_ascii_digit()))
+}
+
 fn center(i: usize) -> (i32, i32) {
     (237 + 354 * (i % 4) as i32, 1160 + 358 * (i / 4) as i32)
 }
@@ -198,6 +211,50 @@ impl Shell {
                         d.present(c, &damage)
                     };
                 }
+            } else if cfg!(feature = "multimedia") && i == 4 {
+                f.center(
+                    c,
+                    "Multimedia Alpha 1   /   Diagnóstico local",
+                    768.,
+                    700.,
+                    46.,
+                    muted,
+                );
+                let playback = std::fs::read_dir("/dev/snd")
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|e| playback_name(&e.file_name().to_string_lossy()));
+                for (j, (name, present)) in [
+                    (
+                        "Pantalla DRM",
+                        std::path::Path::new("/dev/dri/card0").exists(),
+                    ),
+                    ("Multitáctil", self.touch),
+                    ("Salida ALSA", playback),
+                    (
+                        "Chrome",
+                        std::path::Path::new("/usr/bin/google-chrome-stable").is_file(),
+                    ),
+                    ("Weston", std::path::Path::new("/usr/bin/weston").is_file()),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let y = 820. + j as f32 * 128.;
+                    let label = if *present { "Detectado" } else { "Ausente" };
+                    c.round(202., y, 1132., 106., 29., &solid(0xffffff, 23));
+                    f.center(c, name, 480., y + 68., 44., muted);
+                    f.center(c, label, 1024., y + 68., 44., white);
+                }
+                f.center(
+                    c,
+                    "La detección no acredita reproducción",
+                    768.,
+                    1540.,
+                    40.,
+                    muted,
+                );
             } else {
                 f.center(c, "Aplicación en desarrollo", 768., 990., 60., muted)
             }
@@ -305,6 +362,14 @@ pub fn run(mut d: impl Display, smoke: bool) -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn playback_nodes() {
+        assert!(playback_name("pcmC1D0p"));
+        for node in ["controlC0", "pcmC0D0c", "pcmC0D1", "pcmCDp", "timer"] {
+            assert!(!playback_name(node));
+        }
+    }
+
+    #[test]
     fn settings() {
         let mut s = Shell::new(true).unwrap();
         s.action(Action::Down(1299, 1518));
@@ -327,6 +392,20 @@ mod tests {
 #[cfg(test)]
 mod presentation {
     use super::*;
+    #[cfg(feature = "multimedia")]
+    #[test]
+    fn cinema_touch_and_return() {
+        let mut s = Shell::new(true).unwrap();
+        s.action(Action::Down(237, 1518));
+        s.action(Action::Up(237, 1518));
+        assert!(s.open && s.selected == 4);
+        let mut d = Replay(Canvas::new(1536, 2048).unwrap(), 0);
+        s.paint(&mut d, Status::sample(true), true).unwrap();
+        s.action(Action::Down(768, 1730));
+        s.action(Action::Up(768, 1730));
+        assert!(!s.open);
+    }
+
     struct Replay(Canvas, usize);
     impl Display for Replay {
         fn size(&self) -> (u32, u32) {

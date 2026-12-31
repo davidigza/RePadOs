@@ -65,6 +65,14 @@ int main(void) {
     run("/sandbox","--test-threads=1");
     run("/resource-validation",NULL);
     run("/graphics-resource-supervisor","--stress");
+    run("/graphics-resource-supervisor","--idle");
+    run("/graphics-resource-supervisor","--worker");
+    run("/graphics-resource-supervisor","--process");
+    run("/graphics-resource-supervisor","--cgroup");
+    run("/graphics-resource-supervisor","--native");
+    run("/graphics-resource-supervisor","--guard");
+    run("/graphics-resource-supervisor","--managed");
+
     run("/graphics-resource-supervisor","--healthy");
     run("/graphics-resource-supervisor","--duplicate");
     if(access("/graphics-cgroup-supervisor",X_OK)==0)

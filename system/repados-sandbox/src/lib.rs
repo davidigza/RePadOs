@@ -53,7 +53,14 @@ impl SandboxPlan {
     /// Physical cgroup ceiling, separate from RLIMIT_AS and surface permits.
     pub fn graphics_limits(&self) -> io::Result<resources::Limits> {
         self.limits().validate()?;
-        if self.app_id() != "org.repados.system" || !self.allows(Capability::Display) {
+        let authorized = match self.app_id() {
+            "org.repados.system" => true,
+            #[cfg(feature = "guest-diagnostics")]
+            "org.repados.diagnostic-peer" => true,
+            _ => false,
+        };
+
+        if !authorized || !self.allows(Capability::Display) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         resources::Limits::new(64, None, self.limits().processes.min(8) as u32)

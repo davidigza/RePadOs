@@ -10,3 +10,4 @@ repados-power = { path = "../../system/repados-power" }
 
 [features]
 alpha = []
+multimedia = ["alpha"]

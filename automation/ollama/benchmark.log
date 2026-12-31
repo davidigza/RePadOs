@@ -1,0 +1,39 @@
+
+===== nemotron-3.5-bolt:e2b-q4_K_M =====
+{"model": "nemotron-3.5-bolt:e2b-q4_K_M", "test": "instruction", "pass": true, "answer": "LOCAL_MODEL_OK", "tokens": 6, "tokens_per_second": 55.91, "seconds": 3.03, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e2b-q4_K_M", "test": "python", "pass": false, "answer": "50", "tokens": 3, "tokens_per_second": 76.6, "seconds": 0.39, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e2b-q4_K_M", "test": "rust", "pass": true, "answer": "move", "tokens": 2, "tokens_per_second": 101.71, "seconds": 0.06, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e2b-q4_K_M", "test": "linux", "pass": true, "answer": "dmesg", "tokens": 4, "tokens_per_second": 70.76, "seconds": 0.1, "done_reason": "stop"}
+
+===== nemotron-3.5-bolt:e4b-q4_K_M =====
+{"model": "nemotron-3.5-bolt:e4b-q4_K_M", "test": "instruction", "pass": true, "answer": "LOCAL_MODEL_OK", "tokens": 6, "tokens_per_second": 55.44, "seconds": 5.63, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e4b-q4_K_M", "test": "python", "pass": false, "answer": "55", "tokens": 3, "tokens_per_second": 20.84, "seconds": 0.53, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e4b-q4_K_M", "test": "rust", "pass": true, "answer": "move", "tokens": 2, "tokens_per_second": 27.67, "seconds": 0.22, "done_reason": "stop"}
+{"model": "nemotron-3.5-bolt:e4b-q4_K_M", "test": "linux", "pass": true, "answer": "dmesg", "tokens": 4, "tokens_per_second": 56.52, "seconds": 0.23, "done_reason": "stop"}
+
+===== mimo-v2.6:9b-q4_K_M =====
+{"model": "mimo-v2.6:9b-q4_K_M", "test": "instruction", "pass": true, "answer": "LOCAL_MODEL_OK", "tokens": 4, "tokens_per_second": 24.01, "seconds": 4.36, "done_reason": "stop"}
+{"model": "mimo-v2.6:9b-q4_K_M", "test": "python", "pass": false, "answer": "24", "tokens": 3, "tokens_per_second": 27.17, "seconds": 0.48, "done_reason": "stop"}
+{"model": "mimo-v2.6:9b-q4_K_M", "test": "rust", "pass": true, "answer": "move", "tokens": 2, "tokens_per_second": 35.44, "seconds": 0.3, "done_reason": "stop"}
+{"model": "mimo-v2.6:9b-q4_K_M", "test": "linux", "pass": true, "answer": "dmesg", "tokens": 4, "tokens_per_second": 24.82, "seconds": 0.41, "done_reason": "stop"}
+
+===== qwen3.5:9b =====
+{"model": "qwen3.5:9b", "test": "instruction", "pass": true, "answer": "LOCAL_MODEL_OK", "tokens": 3, "tokens_per_second": 13.41, "seconds": 4.39, "done_reason": "stop"}
+{"model": "qwen3.5:9b", "test": "python", "pass": true, "answer": "30", "tokens": 2, "tokens_per_second": 13.05, "seconds": 0.48, "done_reason": "stop"}
+{"model": "qwen3.5:9b", "test": "rust", "pass": true, "answer": "move", "tokens": 1, "tokens_per_second": 13.25, "seconds": 0.32, "done_reason": "stop"}
+{"model": "qwen3.5:9b", "test": "linux", "pass": true, "answer": "dmesg", "tokens": 3, "tokens_per_second": 20.78, "seconds": 0.29, "done_reason": "stop"}
+
+===== gemma4:12b =====
+{"model": "gemma4:12b", "test": "instruction", "pass": true, "answer": "LOCAL_MODEL_OK", "tokens": 5, "tokens_per_second": 8.98, "seconds": 4.92, "done_reason": "stop"}
+{"model": "gemma4:12b", "test": "python", "pass": false, "answer": "50", "tokens": 2, "tokens_per_second": 10.31, "seconds": 0.61, "done_reason": "stop"}
+{"model": "gemma4:12b", "test": "rust", "pass": false, "answer": "`move`", "tokens": 3, "tokens_per_second": 14.07, "seconds": 0.45, "done_reason": "stop"}
+{"model": "gemma4:12b", "test": "linux", "pass": true, "answer": "dmesg", "tokens": 3, "tokens_per_second": 11.98, "seconds": 0.47, "done_reason": "stop"}
+
+===== SUMMARY =====
+nemotron-3.5-bolt:e2b-q4_K_M: 3/4 PASS | 76.2 tokens/s
+nemotron-3.5-bolt:e4b-q4_K_M: 3/4 PASS | 40.1 tokens/s
+mimo-v2.6:9b-q4_K_M: 3/4 PASS | 27.9 tokens/s
+qwen3.5:9b: 4/4 PASS | 15.1 tokens/s
+gemma4:12b: 2/4 PASS | 11.3 tokens/s
+
+RESULTS: /Users/davidigza/Documents/RePadOS/automation/ollama/benchmark-results.json

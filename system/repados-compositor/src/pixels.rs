@@ -39,6 +39,44 @@ impl Snapshots {
             epoch: 0,
         }
     }
+    /// Adopt a complete, display-sized frame without copying its pixels.
+    ///
+    /// The trusted caller supplies the buffer and an atomic ownership
+    /// transfer. Failed validation or transfer must leave the buffer
+    /// and compositor state unchanged.
+    pub fn adopt_full_frame<B>(
+        &mut self,
+        c: &mut Compositor,
+        generation: u32,
+        buffer: &mut B,
+        pixels: impl for<'a> FnOnce(&'a B) -> &'a [u8],
+        transfer: impl FnOnce(&mut B) -> io::Result<()>,
+    ) -> io::Result<()> {
+        if c.focus() != Focus::Application(self.id)
+            || self.generation.checked_add(1) != Some(generation)
+        {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+
+        let bounds = c.surface(self.id).ok_or(io::ErrorKind::NotFound)?.bounds();
+
+        if bounds != c.display() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+
+        let layout = SurfaceLayout::new(bounds.width(), bounds.height())?;
+        repados_surface::validate_pixels(layout, pixels(buffer))?;
+
+        // All fallible compositor validation precedes the transfer.
+        transfer(buffer)?;
+
+        c.invalidate(bounds);
+        self.generation = generation;
+        self.epoch = c.focus_epoch;
+
+        Ok(())
+    }
+
     pub fn commit(
         &mut self,
         c: &mut Compositor,
@@ -121,4 +159,162 @@ fn atomic_and_focused() {
     assert_eq!(&canvas[36..44], &[255; 8]);
     c.destroy_surface(id).unwrap();
     assert!(s.commit(&mut c, 4, &src, &mut canvas, bounds).is_err());
+}
+
+#[cfg(test)]
+mod adoption_tests {
+    use super::*;
+    use crate::Rect;
+    use repados_protocol::AppId;
+
+    fn setup(full: bool) -> (Compositor, SurfaceId, Snapshots) {
+        let mut c = Compositor::new(4, 4).unwrap();
+
+        let bounds = if full {
+            c.display()
+        } else {
+            Rect::new(1, 1, 2, 2).unwrap()
+        };
+
+        let id = c
+            .create_surface(AppId::parse("org.repados.system").unwrap(), bounds)
+            .unwrap();
+
+        let snapshots = Snapshots::new(id);
+
+        (c, id, snapshots)
+    }
+
+    #[test]
+    fn adoption_preserves_storage_and_updates_damage() {
+        let (mut c, id, mut snapshots) = setup(true);
+
+        c.activate(id).unwrap();
+        c.take_damage();
+
+        let mut buffer = vec![255_u8; 64];
+        let address = buffer.as_ptr();
+
+        snapshots
+            .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| Ok(()))
+            .unwrap();
+
+        assert_eq!(buffer.as_ptr(), address);
+        assert_eq!(buffer, vec![255; 64]);
+        assert_eq!(c.take_damage(), Some(c.display()));
+        assert_eq!(snapshots.generation, 1);
+    }
+
+    #[test]
+    fn adoption_rejects_unfocused_surface() {
+        let (mut c, _, mut snapshots) = setup(true);
+        let mut buffer = vec![255_u8; 64];
+
+        c.take_damage();
+
+        assert!(
+            snapshots
+                .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| panic!(
+                    "unexpected transfer"
+                ),)
+                .is_err()
+        );
+
+        assert_eq!(snapshots.generation, 0);
+        assert_eq!(c.take_damage(), None);
+    }
+
+    #[test]
+    fn adoption_rejects_partial_surface() {
+        let (mut c, id, mut snapshots) = setup(false);
+        c.activate(id).unwrap();
+        c.take_damage();
+
+        let mut buffer = vec![255_u8; 16];
+
+        assert!(
+            snapshots
+                .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| panic!(
+                    "unexpected transfer"
+                ),)
+                .is_err()
+        );
+
+        assert_eq!(snapshots.generation, 0);
+        assert_eq!(c.take_damage(), None);
+    }
+
+    #[test]
+    fn adoption_rejects_invalid_pixels() {
+        let (mut c, id, mut snapshots) = setup(true);
+        c.activate(id).unwrap();
+        c.take_damage();
+
+        for mut buffer in [vec![0_u8; 64], vec![255_u8; 63]] {
+            assert!(
+                snapshots
+                    .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| panic!(
+                        "unexpected transfer"
+                    ),)
+                    .is_err()
+            );
+        }
+
+        assert_eq!(snapshots.generation, 0);
+        assert_eq!(c.take_damage(), None);
+    }
+
+    #[test]
+    fn adoption_failed_transfer_is_recoverable() {
+        let (mut c, id, mut snapshots) = setup(true);
+        c.activate(id).unwrap();
+        c.take_damage();
+
+        let mut buffer = vec![255_u8; 64];
+        let address = buffer.as_ptr();
+
+        let error = snapshots
+            .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| {
+                Err(io::ErrorKind::OutOfMemory.into())
+            })
+            .unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
+        assert_eq!(snapshots.generation, 0);
+        assert_eq!(c.take_damage(), None);
+        assert_eq!(buffer.as_ptr(), address);
+
+        snapshots
+            .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| Ok(()))
+            .unwrap();
+
+        assert_eq!(snapshots.generation, 1);
+    }
+
+    #[test]
+    fn adoption_rejects_replayed_generation() {
+        let (mut c, id, mut snapshots) = setup(true);
+        c.activate(id).unwrap();
+
+        let mut buffer = vec![255_u8; 64];
+
+        snapshots
+            .adopt_full_frame(&mut c, 1, &mut buffer, Vec::as_slice, |_| Ok(()))
+            .unwrap();
+
+        c.take_damage();
+
+        for generation in [0, 1, 3] {
+            assert!(
+                snapshots
+                    .adopt_full_frame(&mut c, generation, &mut buffer, Vec::as_slice, |_| panic!(
+                        "unexpected transfer"
+                    ),)
+                    .is_err()
+            );
+        }
+
+        assert_eq!(snapshots.generation, 1);
+        assert_eq!(c.take_damage(), None);
+    }
 }

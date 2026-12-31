@@ -1,3 +1,104 @@
+// Diagnostic-only accounting. Never used by production binaries.
+#[cfg(target_os = "linux")]
+mod allocation_probe {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    const ORDER: Ordering = Ordering::Relaxed;
+
+    static ALLOCATED: AtomicU64 = AtomicU64::new(0);
+    static FREED: AtomicU64 = AtomicU64::new(0);
+    static LIVE: AtomicU64 = AtomicU64::new(0);
+    static BLOCKS: AtomicU64 = AtomicU64::new(0);
+    static PEAK: AtomicU64 = AtomicU64::new(0);
+    static ALLOCS: AtomicU64 = AtomicU64::new(0);
+    static DEALLOCS: AtomicU64 = AtomicU64::new(0);
+    static REALLOCS: AtomicU64 = AtomicU64::new(0);
+
+    struct CountingAllocator;
+
+    #[global_allocator]
+    static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+    fn added(size: usize) {
+        let n = size as u64;
+        ALLOCATED.fetch_add(n, ORDER);
+        let live = LIVE.fetch_add(n, ORDER) + n;
+        PEAK.fetch_max(live, ORDER);
+    }
+
+    fn removed(size: usize) {
+        let n = size as u64;
+        FREED.fetch_add(n, ORDER);
+        LIVE.fetch_sub(n, ORDER);
+    }
+
+    // SAFETY: All allocation operations are forwarded to System
+    // with the original pointer and layout. Accounting uses
+    // atomic counters only, without allocation or logging.
+    unsafe impl GlobalAlloc for CountingAllocator {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let ptr = unsafe { System.alloc(layout) };
+            if !ptr.is_null() {
+                added(layout.size());
+                BLOCKS.fetch_add(1, ORDER);
+                ALLOCS.fetch_add(1, ORDER);
+            }
+            ptr
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            let ptr = unsafe { System.alloc_zeroed(layout) };
+            if !ptr.is_null() {
+                added(layout.size());
+                BLOCKS.fetch_add(1, ORDER);
+                ALLOCS.fetch_add(1, ORDER);
+            }
+            ptr
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            removed(layout.size());
+            BLOCKS.fetch_sub(1, ORDER);
+            DEALLOCS.fetch_add(1, ORDER);
+            unsafe { System.dealloc(ptr, layout) };
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            let result = unsafe { System.realloc(ptr, layout, new_size) };
+
+            if !result.is_null() {
+                removed(layout.size());
+                added(new_size);
+                REALLOCS.fetch_add(1, ORDER);
+            }
+
+            result
+        }
+    }
+
+    pub fn report(label: &str, operations: usize) {
+        let allocated = ALLOCATED.load(ORDER);
+        let freed = FREED.load(ORDER);
+        let live = LIVE.load(ORDER);
+        let blocks = BLOCKS.load(ORDER);
+        let peak = PEAK.load(ORDER);
+        let allocs = ALLOCS.load(ORDER);
+        let deallocs = DEALLOCS.load(ORDER);
+        let reallocs = REALLOCS.load(ORDER);
+
+        assert_eq!(allocated.checked_sub(freed), Some(live));
+        assert_eq!(allocs.checked_sub(deallocs), Some(blocks));
+
+        println!(
+            "ALLOCATOR_SAMPLE mode={label} operations={operations} \
+             allocated={allocated} freed={freed} live={live} \
+             blocks={blocks} peak={peak} allocs={allocs} \
+             deallocs={deallocs} reallocs={reallocs}"
+        );
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod probe {
     use repados_app_manager::{Manifest, ProcessManager, Registry};
@@ -523,38 +624,111 @@ mod probe {
                 assert_eq!(validated, 12_582_912);
                 deadline.check()?;
                 {
-                    let mut canvas =
-                        PixelBuffer::allocate(&budget, "org.repados.compositor", layout)?;
                     require(
-                        budget.snapshot()?.used == baseline.used + 3 * FRAME,
-                        "incorrect compositor budget",
+                        budget.snapshot()?.used == baseline.used + 2 * FRAME,
+                        "incorrect compositor budget before adoption",
                     )?;
+
                     let bounds = compositor.display();
                     let sid = compositor.create_surface(id.clone(), bounds)?;
+
                     let commit = (|| -> io::Result<()> {
                         compositor.activate(sid)?;
+
                         let owner = compositor
                             .surface(sid)
                             .ok_or(io::ErrorKind::NotFound)?
                             .owner();
+
                         require(
                             owner.as_str() == staging.owner()
                                 && staging.owner() == surface.app_id(),
                             "surface ownership mismatch",
                         )?;
+
+                        require(
+                            staging.layout().bytes() == layout.bytes(),
+                            "invalid staging layout",
+                        )?;
+
+                        let address = staging.pixels().as_ptr();
+                        let before = budget.snapshot()?;
+
                         compositor.take_damage();
-                        Snapshots::new(sid).commit(
+
+                        Snapshots::new(sid).adopt_full_frame(
                             &mut compositor,
                             1,
-                            staging.pixels(),
-                            canvas.pixels_mut(),
-                            bounds,
+                            &mut staging,
+                            PixelBuffer::pixels,
+                            |buffer| buffer.transfer_to("org.repados.compositor"),
                         )?;
+
                         require(
-                            compositor.take_damage() == Some(bounds)
-                                && canvas.pixels() == staging.pixels(),
-                            "offscreen commit mismatch",
-                        )
+                            staging.owner() == "org.repados.compositor",
+                            "canvas ownership mismatch",
+                        )?;
+
+                        require(
+                            staging.pixels().as_ptr() == address,
+                            "frame adoption reallocated pixels",
+                        )?;
+
+                        let after = budget.snapshot()?;
+
+                        require(
+                            after.capacity == before.capacity
+                                && after.used == before.used
+                                && after.peak == before.peak
+                                && after.reservations == before.reservations,
+                            "frame adoption changed global accounting",
+                        )?;
+
+                        require(
+                            before.applications == 1 && after.applications == 2,
+                            "unexpected adoption owner count",
+                        )?;
+
+                        require(
+                            budget.app_snapshot(surface.app_id())?.reservations == 1
+                                && budget.app_snapshot("org.repados.compositor")?.reservations == 1,
+                            "unexpected adoption reservation count",
+                        )?;
+
+                        println!(
+                            "ADOPTION_ACCOUNTING_OK cycle={} bytes={} owners_before={} owners_after={}",
+                            cycle, after.used, before.applications, after.applications
+                        );
+
+                        require(
+                            budget.app_snapshot(surface.app_id())?.used == FRAME
+                                && budget.app_snapshot("org.repados.compositor")?.used == FRAME,
+                            "incorrect ownership accounting",
+                        )?;
+
+                        require(
+                            compositor.take_damage() == Some(bounds),
+                            "offscreen adoption damage mismatch",
+                        )?;
+
+                        require(
+                            staging
+                                .pixels()
+                                .as_chunks::<4>()
+                                .0
+                                .iter()
+                                .copied()
+                                .enumerate()
+                                .all(|(index, pixel)| pixel == pattern(index, cycle)),
+                            "adopted frame pixel mismatch",
+                        )?;
+
+                        println!(
+                            "COMPOSITOR_ADOPTION_OK cycle={} bytes={} copies=1",
+                            cycle, FRAME
+                        );
+
+                        Ok(())
                     })();
                     compositor.destroy_surface(sid)?;
                     commit?;
@@ -589,6 +763,19 @@ mod probe {
             let execution_us = start.elapsed().as_micros();
 
             let succeeded = session_result.is_ok();
+
+            if fault == "NONE"
+                && let Err(error) = &session_result
+            {
+                eprintln!(
+                    "UNEXPECTED_HEALTHY_FAILURE cycle={} stage={} kind={:?} error={}",
+                    cycle,
+                    stage,
+                    error.kind(),
+                    error
+                );
+            }
+
             let outcome = match fault {
                 "NONE" => session_result,
                 "DUPLICATE_PACKET" => require(
@@ -819,19 +1006,234 @@ mod probe {
         Ok(())
     }
 
+    fn isolation_control(mode: &str) -> io::Result<()> {
+        let baseline = fd_count()?;
+        let label = match mode {
+            "--idle" => "ISOLATION_IDLE",
+            "--cgroup" => "ISOLATION_CGROUP",
+            "--native" => "ISOLATION_NATIVE",
+            "--guard" => "ISOLATION_GUARD",
+            "--managed" => "ISOLATION_MANAGED",
+
+            "--worker" => "ISOLATION_WORKER",
+            "--process" => "ISOLATION_PROCESS",
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        };
+
+        let manifest = Manifest::parse(include_str!(
+            "../../../apps/manifests/org.repados.system.app"
+        ))?;
+
+        let plan = SandboxPlan::new(
+            manifest.id().as_str(),
+            manifest.executable(),
+            &[Capability::Display],
+        )?;
+
+        crate::allocation_probe::report(label, 0);
+
+        for round in 0..8 {
+            for _ in 0..CYCLES {
+                match mode {
+                    "--idle" => {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    "--worker" => {
+                        let mut worker = CleanupWorker::new()?;
+                        worker.shutdown(Deadline::new(Duration::from_secs(2))?)?;
+                    }
+                    "--cgroup" => {
+                        let group = repados_sandbox::resources::Group::create(
+                            repados_sandbox::resources::Slot::Diagnostic,
+                            repados_sandbox::resources::Limits::graphics(),
+                        )?;
+
+                        let usage = group.finish()?;
+
+                        require(
+                            !usage.populated
+                                && usage.tasks == 0
+                                && usage.oom == 0
+                                && usage.kills == 0,
+                            "empty cgroup cleanup failed",
+                        )?;
+                    }
+                    "--native" | "--guard" => {
+                        let child = std::process::Command::new("/bin/sleep")
+                            .arg("30")
+                            .env_clear()
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn()?;
+
+                        let pid = child.id();
+
+                        if mode == "--native" {
+                            let mut child = child;
+                            child.kill()?;
+                            child.wait()?;
+                        } else {
+                            let mut guard = repados_sandbox::ChildGuard::new(child);
+
+                            guard
+                                .terminate_and_reap_until(Deadline::new(Duration::from_secs(2))?)?;
+                        }
+
+                        let mut status = 0;
+                        let result = unsafe {
+                            libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG)
+                        };
+
+                        require(
+                            result == -1
+                                && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD),
+                            "native child not reaped",
+                        )?;
+                    }
+                    "--managed" => {
+                        let mut child = ManagedChild::spawn_stalled_fixture(&plan)?;
+
+                        let pid = child.pid()?;
+                        child.verify_membership()?;
+
+                        let usage = child.finish_until(Deadline::new(Duration::from_secs(3))?)?;
+
+                        require(
+                            !usage.populated
+                                && usage.tasks == 0
+                                && usage.oom == 0
+                                && usage.kills == 0,
+                            "direct managed cleanup failed",
+                        )?;
+
+                        let mut status = 0;
+                        let result = unsafe {
+                            libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG)
+                        };
+
+                        require(
+                            result == -1
+                                && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD),
+                            "managed child not reaped",
+                        )?;
+                    }
+                    "--process" => {
+                        let mut worker = CleanupWorker::new()?;
+                        let child = ManagedChild::spawn_stalled_fixture(&plan)?;
+                        let pid = child.pid()?;
+                        child.verify_membership()?;
+
+                        let ticket = worker.submit(child).map_err(|(error, _)| error)?;
+
+                        let deadline = Deadline::new(Duration::from_secs(3))?;
+
+                        let usage = loop {
+                            if let Some(usage) = ticket.poll()? {
+                                break usage;
+                            }
+
+                            std::thread::sleep(deadline.remaining()?.min(Duration::from_millis(2)));
+                        };
+
+                        require(
+                            !usage.populated
+                                && usage.tasks == 0
+                                && usage.oom == 0
+                                && usage.kills == 0,
+                            "isolation resource cleanup failed",
+                        )?;
+
+                        worker.shutdown(Deadline::new(Duration::from_secs(2))?)?;
+
+                        let mut status = 0;
+                        let result = unsafe {
+                            libc::waitpid(pid as libc::pid_t, &mut status, libc::WNOHANG)
+                        };
+
+                        require(
+                            result == -1
+                                && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD),
+                            "isolation child not reaped",
+                        )?;
+
+                        require(
+                            !std::path::Path::new("/sys/fs/cgroup/repados-peer").exists(),
+                            "isolation group retained",
+                        )?;
+                    }
+                    _ => unreachable!(),
+                }
+            }
+
+            for slot in ["repados-system", "repados-peer", "repados-diagnostic"] {
+                require(
+                    !std::path::Path::new("/sys/fs/cgroup").join(slot).exists(),
+                    "isolation group retained",
+                )?;
+            }
+
+            require(fd_count()? == baseline, "isolation descriptor drift")?;
+
+            crate::allocation_probe::report(label, (round + 1) * CYCLES);
+
+            let status = fs::read_to_string("/proc/self/status")?;
+            let maps = fs::read_to_string("/proc/self/maps")?.lines().count();
+
+            let threads = status_field(&status, "Threads:")?;
+            require(threads == "1", "isolation thread drift")?;
+
+            println!(
+                "{label}_ROUND round={round} operations={} \
+                 fds={baseline} threads={threads} maps={maps} \
+                 rss={} anon={} data={} size={}",
+                (round + 1) * CYCLES,
+                status_field(&status, "VmRSS:")?,
+                status_field(&status, "RssAnon:")?,
+                status_field(&status, "VmData:")?,
+                status_field(&status, "VmSize:")?,
+            );
+        }
+
+        println!("{label}_PASS operations=112");
+        Ok(())
+    }
+
     pub fn run() -> io::Result<()> {
+        if let Some(mode) = std::env::args().nth(1)
+            && matches!(
+                mode.as_str(),
+                "--idle"
+                    | "--worker"
+                    | "--process"
+                    | "--cgroup"
+                    | "--native"
+                    | "--guard"
+                    | "--managed"
+            )
+        {
+            return isolation_control(&mode);
+        }
+
         let (rounds, workload, label) = match std::env::args().nth(1).as_deref() {
             None => (1, Workload::Mixed, "GRAPHICS"),
             Some("--stress") => (8, Workload::Mixed, "GRAPHICS"),
             Some("--healthy") => (4, Workload::Healthy, "HEALTHY"),
             Some("--duplicate") => (4, Workload::Duplicate, "DUPLICATE"),
+            Some("--stress-long") => (72, Workload::Mixed, "GRAPHICS"),
+            Some("--healthy-long") => (72, Workload::Healthy, "HEALTHY"),
+            Some("--duplicate-long") => (72, Workload::Duplicate, "DUPLICATE"),
             _ => return Err(io::ErrorKind::InvalidInput.into()),
         };
         let baseline = fd_count()?;
+        crate::allocation_probe::report(label, 0);
+
         for round in 0..rounds {
             println!("{label}_ROUND_BEGIN {round}");
             supervisor(workload)?;
             require(fd_count()? == baseline, "descriptor drift between rounds")?;
+
+            crate::allocation_probe::report(label, (round + 1) * CYCLES);
             let status = fs::read_to_string("/proc/self/status")?;
             let maps = fs::read_to_string("/proc/self/maps")?.lines().count();
             let anon = status_field(&status, "RssAnon:")?;

@@ -1,6 +1,14 @@
-# RePadOS project state · 2026-12-28
+# RePadOS project state · 2026-12-31
 
 The current board is iPad5,3 (A1566 J81AP T7001). Phase 30–33 evidence supersedes the earlier missing-touch notes in launcher-014.md. No device access is authorized in the autonomous session.
+
+## Current multimedia checkpoint · RMC.3B.7E-A blocked on frame drops
+
+- Verified offline in ramstage1 at C2–C4. Weston Pixman kiosk, sandboxed native Wayland Chrome presentation and virtual PipeWire AAC audio passed. See [progress and log IDs](AUTONOMOUS_PROGRESS.md#2026-12-31--ram-multimedia-c2c4). ramstage1 is now a clean, offline backing disk. Never boot it writable under its child.
+- Active lab at handoff is rammedia2 (HVF, 3 virtual CPUs, 1966 MiB, no swap, loopback only, Debian 6.12.117+deb13-arm64). ISO build/rmc2a-payload-v3.iso contains both verified fixtures. Pinned C1, original and optimized image hashes are in scripts/ram-session.py. Keep the 7.4.0 physical candidate separate.
+- Best observed 12 s 480p30 result was 4/365 dropped (1.096%, fails ≤1%), zero additional OOM kills, 1100452 KiB lowest sampled available, memory recovered. Desktop log ~/Desktop/RePadOS-Logs/RMC-3B7E-A-Smoke5-20261231-143024.log and logs/2026-12-31T13-30-24.509485+00-00-3B7E-A-Smoke5-103cb854.log. Guest /home/rmc/ram-session.rewn97jO/test.sh SHA256 517a3787958e9edbae75d76bcb854dfbebb1a450d5c9d43203ef985e129175cd.
+- Next diagnostic is to correlate frame drops with presentation intervals and PipeWire timing before further changes. Start from the 16 ms full-screen software baseline with `python3 -Bu scripts/ram-session.py 480` under task_log and Desktop tee. Do not retry unchanged for acceptance. The 16 ms setting is a research candidate based on short runs only.
+- Untested sustained mode needs continuous sync instrumentation and loop-counter validation. Defer 1800 s until smoke passes. Then 720p (prior HVF 2.86%, TCG 4.23% exceed 2%), authorized EME after network approval, reproducible rootfs integration, RAM-only physical integration after approval, then commercial tests. Prior hardware display/touch evidence only for this path. Physical playback, speaker safety, RAM Widevine and commercial playback remain unverified. Production disabled.
 
 ## Physical evidence before this iteration
 

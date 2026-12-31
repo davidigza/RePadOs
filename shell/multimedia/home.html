@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>RePadOS · Cine</title>
+<link rel="stylesheet" href="home.css">
+<header><strong>RePadOS</strong><span>Multimedia · Alpha 1</span></header>
+<main>
+<h1>¿Qué quieres ver?</h1>
+<nav aria-label="Plataformas">
+<a href="https://www.netflix.com/" target="_blank" rel="noopener noreferrer">Netflix</a>
+<a href="https://www.disneyplus.com/" target="_blank" rel="noopener noreferrer">Disney+</a>
+<a href="https://www.primevideo.com/" target="_blank" rel="noopener noreferrer">Prime Video</a>
+</nav>
+<p>Se abrirá la web oficial. Cierra su ventana para volver.</p>
+<button id="play">Probar vídeo local · 720p</button>
+<p role="status" id="status"></p>
+</main>
+<dialog aria-label="Reproductor">
+<button id="home">← Inicio</button>
+<video controls playsinline preload="none" src="720.mp4"></video>
+</dialog>
+<script src="home.js"></script>
+</html>

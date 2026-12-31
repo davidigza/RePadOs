@@ -92,6 +92,20 @@ impl SecurityPolicy {
                     core_dump_bytes: 0,
                 },
             }),
+            #[cfg(feature = "guest-diagnostics")]
+            "org.repados.diagnostic-peer" => Ok(Self {
+                app_id: "org.repados.diagnostic-peer",
+                executable: "/usr/bin/repados-diagnostic-peer",
+                identity: Identity::new(20002, 20002)?,
+                limits: ResourceLimits {
+                    address_space_bytes: 256 * MIB,
+                    surface_bytes: 12 * MIB,
+                    open_files: 32,
+                    processes: 8,
+                    cpu_seconds: 120,
+                    core_dump_bytes: 0,
+                },
+            }),
             _ => Err(io::ErrorKind::PermissionDenied.into()),
         }
     }
@@ -113,6 +127,11 @@ impl SecurityPolicy {
     }
 
     pub fn allows(&self, capability: Capability) -> bool {
+        #[cfg(feature = "guest-diagnostics")]
+        if self.app_id == "org.repados.diagnostic-peer" {
+            return capability == Capability::Display;
+        }
+
         matches!(
             capability,
             Capability::Display | Capability::Input | Capability::Telemetry
@@ -272,5 +291,72 @@ mod tests {
         ] {
             assert!(p.verify_executable_path(path).is_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_identity_tests {
+    use super::*;
+
+    const PEER: &str = "org.repados.diagnostic-peer";
+
+    #[cfg(not(feature = "guest-diagnostics"))]
+    #[test]
+    fn diagnostic_identity_denied_by_default() {
+        assert_eq!(
+            SecurityPolicy::for_application(PEER).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+
+    #[cfg(feature = "guest-diagnostics")]
+    #[test]
+    fn diagnostic_identity_is_independent() {
+        let system = SecurityPolicy::for_application("org.repados.system").unwrap();
+        let peer = SecurityPolicy::for_application(PEER).unwrap();
+
+        assert_eq!(peer.identity().uid(), 20002);
+        assert_eq!(peer.identity().gid(), 20002);
+        assert_ne!(system.identity(), peer.identity());
+        assert_ne!(system.executable(), peer.executable());
+        assert!(peer.limits().validate().is_ok());
+    }
+
+    #[cfg(feature = "guest-diagnostics")]
+    #[test]
+    fn diagnostic_identity_is_display_only() {
+        let peer = SecurityPolicy::for_application(PEER).unwrap();
+
+        assert!(peer.authorize(&[Capability::Display]).is_ok());
+
+        for capability in [
+            Capability::Input,
+            Capability::Telemetry,
+            Capability::Audio,
+            Capability::Network,
+            Capability::Hardware,
+            Capability::InternalStorage,
+            Capability::ChargingWrite,
+        ] {
+            assert!(peer.authorize(&[capability]).is_err());
+            assert!(peer.authorize(&[Capability::Display, capability]).is_err());
+        }
+    }
+
+    #[cfg(feature = "guest-diagnostics")]
+    #[test]
+    fn diagnostic_executable_paths_cannot_be_swapped() {
+        let system = SecurityPolicy::for_application("org.repados.system").unwrap();
+        let peer = SecurityPolicy::for_application(PEER).unwrap();
+
+        assert!(peer.verify_executable_path(peer.executable()).is_ok());
+        assert!(peer.verify_executable_path(system.executable()).is_err());
+        assert!(system.verify_executable_path(peer.executable()).is_err());
+    }
+
+    #[cfg(feature = "guest-diagnostics")]
+    #[test]
+    fn diagnostic_feature_does_not_authorize_unknown_apps() {
+        assert!(SecurityPolicy::for_application("org.repados.unknown").is_err());
     }
 }

@@ -1,0 +1,15 @@
+
+===== nemotron-3.5-bolt:e2b-q4_K_M =====
+{"model": "nemotron-3.5-bolt:e2b-q4_K_M", "pass": true, "seconds": 2.8, "tool_calls": [{"id": "call_94c5ocjl", "function": {"index": 0, "name": "read_file", "arguments": {"path": "src/main.rs"}}}], "done_reason": "stop"}
+
+===== nemotron-3.5-bolt:e4b-q4_K_M =====
+{"model": "nemotron-3.5-bolt:e4b-q4_K_M", "pass": true, "seconds": 5.75, "tool_calls": [{"id": "call_uxelgcr8", "function": {"index": 0, "name": "read_file", "arguments": {"path": "src/main.rs"}}}], "done_reason": "stop"}
+
+===== mimo-v2.6:9b-q4_K_M =====
+{"model": "mimo-v2.6:9b-q4_K_M", "pass": true, "seconds": 5.03, "tool_calls": [{"id": "call_8bze9jln", "function": {"index": 0, "name": "read_file", "arguments": {"path": "src/main.rs"}}}], "done_reason": "stop"}
+
+===== qwen3.5:9b =====
+{"model": "qwen3.5:9b", "pass": true, "seconds": 6.24, "tool_calls": [{"id": "call_cirywgpg", "function": {"index": 0, "name": "read_file", "arguments": {"path": "src/main.rs"}}}], "done_reason": "stop"}
+
+===== gemma4:12b =====
+{"model": "gemma4:12b", "pass": true, "seconds": 5.55, "tool_calls": [{"id": "call_e88fbz94", "function": {"index": 0, "name": "read_file", "arguments": {"path": "src/main.rs"}}}], "done_reason": "stop"}

@@ -64,6 +64,19 @@ impl PixelBuffer {
     pub fn owner(&self) -> &str {
         self.permit.app_id()
     }
+
+    pub fn layout(&self) -> SurfaceLayout {
+        self.permit.layout()
+    }
+
+    /// Transfers accounting ownership without copying or resizing pixels.
+    ///
+    /// Intended for trusted graphics services. The caller must authorize
+    /// the destination before invoking this operation.
+    /// On a recoverable error, ownership and pixel storage remain intact.
+    pub fn transfer_to(&mut self, destination: &str) -> io::Result<()> {
+        self.permit.reservation.transfer_to(destination)
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -214,5 +227,189 @@ mod tests {
         assert_eq!(snapshot.reservations, 0);
         assert_eq!(snapshot.applications, 0);
         assert_eq!(snapshot.peak, 12 * MIB);
+    }
+}
+
+#[cfg(test)]
+mod pixel_transfer_tests {
+    use super::*;
+    use repados_memory::MIB;
+
+    const APP: &str = "org.repados.system";
+    const COMPOSITOR: &str = "org.repados.compositor";
+    const FRAME: u64 = 12 * MIB;
+
+    fn retina() -> SurfaceLayout {
+        SurfaceLayout::new(1536, 2048).unwrap()
+    }
+
+    fn assert_empty(budget: &MemoryBudget) {
+        let state = budget.snapshot().unwrap();
+        assert_eq!(state.used, 0);
+        assert_eq!(state.reservations, 0);
+        assert_eq!(state.applications, 0);
+    }
+
+    #[test]
+    fn pixel_transfer_preserves_storage_and_contents() {
+        let budget = MemoryBudget::graphics_default();
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        for (index, byte) in buffer.pixels_mut().iter_mut().enumerate() {
+            *byte = (index % 251) as u8;
+        }
+
+        let address = buffer.pixels().as_ptr();
+        let before = budget.snapshot().unwrap();
+
+        buffer.transfer_to(COMPOSITOR).unwrap();
+
+        assert_eq!(buffer.owner(), COMPOSITOR);
+        assert_eq!(buffer.pixels().as_ptr(), address);
+        assert_eq!(buffer.layout().bytes(), FRAME as usize);
+        assert_eq!(buffer.pixels().len(), FRAME as usize);
+
+        assert!(
+            buffer
+                .pixels()
+                .iter()
+                .enumerate()
+                .all(|(index, byte)| *byte == (index % 251) as u8)
+        );
+
+        assert_eq!(budget.snapshot().unwrap(), before);
+        assert_eq!(budget.app_snapshot(APP).unwrap().used, 0);
+        assert_eq!(budget.app_snapshot(COMPOSITOR).unwrap().used, FRAME);
+
+        drop(buffer);
+        assert_empty(&budget);
+    }
+
+    #[test]
+    fn pixel_transfer_at_global_capacity() {
+        let budget = MemoryBudget::new(FRAME, FRAME).unwrap();
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        let before = budget.snapshot().unwrap();
+
+        buffer.transfer_to(COMPOSITOR).unwrap();
+
+        assert_eq!(budget.snapshot().unwrap(), before);
+        assert_eq!(buffer.owner(), COMPOSITOR);
+        assert_eq!(budget.snapshot().unwrap().peak, FRAME);
+
+        drop(buffer);
+        assert_empty(&budget);
+    }
+
+    #[test]
+    fn pixel_transfer_exhausted_destination_preserves_buffer() {
+        let budget = MemoryBudget::graphics_default();
+
+        let first = budget.reserve(COMPOSITOR, FRAME).unwrap();
+        let second = budget.reserve(COMPOSITOR, FRAME).unwrap();
+
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        buffer.pixels_mut().fill(173);
+
+        let address = buffer.pixels().as_ptr();
+        let before = budget.snapshot().unwrap();
+
+        let error = buffer.transfer_to(COMPOSITOR).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
+        assert_eq!(buffer.owner(), APP);
+        assert_eq!(buffer.pixels().as_ptr(), address);
+        assert!(buffer.pixels().iter().all(|byte| *byte == 173));
+        assert_eq!(budget.snapshot().unwrap(), before);
+        assert_eq!(budget.app_snapshot(APP).unwrap().used, FRAME);
+
+        drop(first);
+
+        buffer.transfer_to(COMPOSITOR).unwrap();
+
+        assert_eq!(buffer.owner(), COMPOSITOR);
+        assert_eq!(buffer.pixels().as_ptr(), address);
+
+        drop(buffer);
+        drop(second);
+        assert_empty(&budget);
+    }
+
+    #[test]
+    fn pixel_transfer_invalid_destination_preserves_buffer() {
+        let budget = MemoryBudget::graphics_default();
+
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        buffer.pixels_mut()[0] = 87;
+
+        let address = buffer.pixels().as_ptr();
+        let before = budget.snapshot().unwrap();
+
+        for destination in ["", "../compositor", "INVALID"] {
+            let error = buffer.transfer_to(destination).unwrap_err();
+
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(buffer.owner(), APP);
+            assert_eq!(buffer.pixels().as_ptr(), address);
+            assert_eq!(buffer.pixels()[0], 87);
+            assert_eq!(budget.snapshot().unwrap(), before);
+        }
+
+        drop(buffer);
+        assert_empty(&budget);
+    }
+
+    #[test]
+    fn pixel_transfer_same_owner_is_noop() {
+        let budget = MemoryBudget::graphics_default();
+
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        let address = buffer.pixels().as_ptr();
+        let before = budget.snapshot().unwrap();
+
+        buffer.transfer_to(APP).unwrap();
+
+        assert_eq!(buffer.owner(), APP);
+        assert_eq!(buffer.pixels().as_ptr(), address);
+        assert_eq!(budget.snapshot().unwrap(), before);
+
+        drop(buffer);
+        assert_empty(&budget);
+    }
+
+    #[test]
+    fn pixel_transfer_repeated_roundtrip_without_reallocation() {
+        let budget = MemoryBudget::graphics_default();
+
+        let mut buffer = PixelBuffer::allocate(&budget, APP, retina()).unwrap();
+
+        buffer.pixels_mut()[0] = 17;
+        buffer.pixels_mut()[FRAME as usize - 1] = 219;
+
+        let address = buffer.pixels().as_ptr();
+        let before = budget.snapshot().unwrap();
+
+        for _ in 0..1000 {
+            buffer.transfer_to(COMPOSITOR).unwrap();
+
+            assert_eq!(buffer.owner(), COMPOSITOR);
+            assert_eq!(buffer.pixels().as_ptr(), address);
+
+            buffer.transfer_to(APP).unwrap();
+
+            assert_eq!(buffer.owner(), APP);
+            assert_eq!(buffer.pixels().as_ptr(), address);
+            assert_eq!(budget.snapshot().unwrap(), before);
+        }
+
+        assert_eq!(buffer.pixels()[0], 17);
+        assert_eq!(buffer.pixels()[FRAME as usize - 1], 219);
+
+        drop(buffer);
+        assert_empty(&budget);
     }
 }

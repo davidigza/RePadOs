@@ -332,3 +332,55 @@ fn rejects_one_thousand_packets_without_leaks() {
 
     println!("ADVERSARIAL_1000_PACKETS_OK");
 }
+
+#[test]
+fn authenticated_multiple_descriptors_stress() {
+    use crate::{PeerIdentity, enable_credentials, receive_authenticated_descriptor};
+
+    let (sender, receiver) = pair();
+
+    enable_credentials(receiver.as_fd()).unwrap();
+
+    let identity = PeerIdentity {
+        pid: unsafe { libc::getpid() },
+        uid: unsafe { libc::getuid() },
+        gid: unsafe { libc::getgid() },
+    };
+
+    let source = surface();
+    let fd = source.descriptor().as_raw_fd();
+    let before = fd_count();
+
+    for index in 0..1000 {
+        if index % 2 == 0 {
+            send_packet(&sender, &[TAG], &[fd, fd]);
+        } else {
+            send_packet(&sender, &[TAG], &[fd; 64]);
+        }
+
+        let error = receive_authenticated_descriptor(receiver.as_fd(), identity).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+
+        assert_eq!(fd_count(), before, "descriptor leak at iteration {index}");
+
+        send_descriptor(sender.as_fd(), source.descriptor()).unwrap();
+
+        let received = receive_authenticated_descriptor(receiver.as_fd(), identity).unwrap();
+
+        let flags = unsafe { libc::fcntl(received.as_raw_fd(), libc::F_GETFD) };
+
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+
+        let recovered = SealedSurface::from_descriptor(source.layout(), received).unwrap();
+
+        assert_eq!(recovered.read_pixels().unwrap(), [16, 27, 51, 255]);
+
+        drop(recovered);
+
+        assert_eq!(fd_count(), before, "recovery leak at iteration {index}");
+    }
+
+    println!("AUTHENTICATED_MULTI_FD_1000_OK");
+}

@@ -13,4 +13,4 @@ strip = true
 lto = "thin"
 
 [features]
-guest-diagnostics = []
+guest-diagnostics = ["repados-security/guest-diagnostics"]
